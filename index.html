@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Acties</title>
+<meta name="theme-color" content="#16307a">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Acties">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<section id="login" hidden>
+  <div class="login-kaart">
+    <h1>Acties</h1>
+    <form id="login-mail">
+      <label for="login-adres">E-mailadres</label>
+      <input id="login-adres" type="email" autocomplete="email" required placeholder="naam@voorbeeld.nl">
+      <button class="knop" type="submit">Stuur inlogcode</button>
+    </form>
+    <form id="login-code" hidden>
+      <p id="login-uitleg"></p>
+      <label for="login-token">Code uit de mail</label>
+      <input id="login-token" inputmode="numeric" autocomplete="one-time-code" required placeholder="123456">
+      <button class="knop" type="submit">Inloggen</button>
+      <button class="tekstknop" type="button" id="login-terug">Ander adres</button>
+    </form>
+    <p id="login-fout" class="fout" role="alert"></p>
+  </div>
+</section>
+
+<div id="app" hidden>
+  <header class="kop">
+    <div class="kop-rij">
+      <div>
+        <h1>Acties</h1>
+        <p id="datum"></p>
+      </div>
+      <div class="kop-knoppen">
+        <button id="knop-zoek" class="icoon" type="button" aria-label="Zoeken" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        </button>
+        <button id="knop-labels" class="icoon" type="button" aria-label="Labels en instellingen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+        </button>
+      </div>
+    </div>
+    <input id="zoek" type="search" placeholder="Zoek in acties" aria-label="Zoek in acties" hidden>
+    <nav id="tabs" class="tabs" aria-label="Weergave"></nav>
+    <div id="chips" class="chips" aria-label="Label"></div>
+  </header>
+
+  <p id="proef" class="proef" hidden>Proefversie: de acties staan alleen op dit apparaat.</p>
+
+  <main id="lijst" aria-live="polite"></main>
+
+  <form id="nieuw" class="nieuw">
+    <textarea id="nieuw-tekst" rows="1" placeholder="Nieuwe actie, of plak een lijst" aria-label="Nieuwe actie"></textarea>
+    <div class="nieuw-rij">
+      <select id="nieuw-label" aria-label="Label"></select>
+      <button id="nieuw-vandaag" class="pil" type="button" aria-pressed="false">Vandaag</button>
+      <span class="ruimte"></span>
+      <button id="nieuw-een" class="tekstknop" type="button" hidden>Als 1 item</button>
+      <button id="nieuw-knop" class="knop" type="submit">Toevoegen</button>
+    </div>
+  </form>
+</div>
+
+<dialog id="bewerk">
+  <form id="bewerk-form" method="dialog">
+    <h2>Actie</h2>
+    <label for="b-tekst">Wat</label>
+    <textarea id="b-tekst" rows="2" required></textarea>
+    <label for="b-label">Label</label>
+    <select id="b-label"></select>
+    <label for="b-wanneer">Wanneer doe ik het</label>
+    <div class="snel">
+      <button type="button" class="pil" data-dag="0">Vandaag</button>
+      <button type="button" class="pil" data-dag="1">Morgen</button>
+      <button type="button" class="pil" data-dag="ma">Maandag</button>
+      <button type="button" class="pil" data-dag="">Geen</button>
+    </div>
+    <input id="b-wanneer" type="date">
+    <label for="b-deadline">Deadline</label>
+    <input id="b-deadline" type="date">
+    <label for="b-notitie">Notitie</label>
+    <textarea id="b-notitie" rows="4"></textarea>
+    <p id="b-bron" class="klein"></p>
+    <div class="dialoog-knoppen">
+      <button type="button" id="b-weg" class="tekstknop gevaar">Verwijderen</button>
+      <span class="ruimte"></span>
+      <button type="button" id="b-annuleer" class="tekstknop">Annuleren</button>
+      <button type="submit" class="knop">Opslaan</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="labels">
+  <h2>Labels</h2>
+  <div id="labels-lijst"></div>
+  <button type="button" id="label-erbij" class="tekstknop">Label toevoegen</button>
+  <div class="dialoog-knoppen">
+    <button type="button" id="uitloggen" class="tekstknop" hidden>Uitloggen</button>
+    <span class="ruimte"></span>
+    <button type="button" id="labels-dicht" class="knop">Klaar</button>
+  </div>
+</dialog>
+
+<div id="melding" class="melding" role="status" hidden></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
