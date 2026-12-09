@@ -16,9 +16,10 @@ create table public.acties (
   tekst text not null,
   notitie text,
   label_id uuid references public.labels on delete set null,
-  status text not null default 'open' check (status in ('inbox', 'open', 'klaar')),
-  wanneer date,            -- de dag waarop ik het wil doen
+  status text not null default 'open' check (status in ('inbox', 'open', 'wacht', 'radar', 'klaar')),
+  wanneer date,            -- de dag waarop ik het wil doen; bij 'wacht' de dag waarop ik navraag
   deadline date,
+  persoon text,            -- met of op wie; bij 'wacht' de persoon op wie ik wacht
   bron text not null default 'handmatig' check (bron in ('handmatig', 'plak', 'mail', 'meeting', 'agent')),
   bron_ref text,           -- bijvoorbeeld het onderwerp van de mail of de naam van de meeting
   aangemaakt timestamptz not null default now(),

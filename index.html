@@ -60,7 +60,8 @@
   <main id="lijst" aria-live="polite"></main>
 
   <form id="nieuw" class="nieuw">
-    <textarea id="nieuw-tekst" rows="1" placeholder="Nieuwe actie, of plak een lijst" aria-label="Nieuwe actie"></textarea>
+    <textarea id="nieuw-tekst" rows="1" placeholder="Nieuwe actie, of plak een lijst" aria-label="Nieuwe actie" aria-describedby="nieuw-uitleg"></textarea>
+    <p id="nieuw-uitleg" class="nieuw-uitleg" aria-live="polite"></p>
     <div class="nieuw-rij">
       <select id="nieuw-label" aria-label="Label"></select>
       <button id="nieuw-vandaag" class="pil" type="button" aria-pressed="false">Vandaag</button>
@@ -78,7 +79,18 @@
     <textarea id="b-tekst" rows="2" required></textarea>
     <label for="b-label">Label</label>
     <select id="b-label"></select>
-    <label for="b-wanneer">Wanneer doe ik het</label>
+    <div id="b-soort-veld">
+      <p class="veldnaam" id="b-soort-naam">Soort</p>
+      <div class="snel" id="b-soort" role="group" aria-labelledby="b-soort-naam">
+        <button type="button" class="pil" data-soort="actie">Actie</button>
+        <button type="button" class="pil" data-soort="wacht">Wacht op</button>
+        <button type="button" class="pil" data-soort="radar">Radar</button>
+      </div>
+    </div>
+    <label for="b-persoon">Persoon</label>
+    <input id="b-persoon" type="text" list="personen" autocomplete="off" placeholder="Met of op wie">
+    <datalist id="personen"></datalist>
+    <label for="b-wanneer" id="b-wanneer-label">Wanneer doe ik het</label>
     <div class="snel">
       <button type="button" class="pil" data-dag="0">Vandaag</button>
       <button type="button" class="pil" data-dag="1">Morgen</button>

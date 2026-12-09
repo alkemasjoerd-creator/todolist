@@ -1,4 +1,5 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import { leesRegel } from './invoer.js';
 
 const STANDAARD_LABELS = [
   { naam: 'Werk', kleur: '#2563eb' },
@@ -8,12 +9,17 @@ const VIEWS = [
   ['vandaag', 'Vandaag'],
   ['inbox', 'Inbox'],
   ['week', 'Week'],
+  ['wacht', 'Wacht'],
   ['alles', 'Alles'],
+  ['radar', 'Radar'],
   ['klaar', 'Klaar'],
 ];
 const BRON = { handmatig: '', plak: 'geplakt', mail: 'mail', meeting: 'meeting', agent: 'agent' };
+// Wacht en Radar zijn geen acties voor vandaag: de knop Vandaag bij het invoeren geldt er niet voor.
+const LATER = new Set(['wacht', 'radar']);
+const HINT = 'Snel: #label  @persoon  /wacht  /radar  !deadline  en als laatste woord vr, morgen of 12-12';
 
-const S = { acties: [], labels: [], view: 'vandaag', label: null, zoek: '', nieuwVandaag: true, bewerkId: null };
+const S = { acties: [], labels: [], view: 'vandaag', label: null, zoek: '', nieuwVandaag: true, bewerkId: null, bewerkSoort: 'actie' };
 const $ = (id) => document.getElementById(id);
 
 /* ---------- hulpjes ---------- */
@@ -161,26 +167,51 @@ function regelsUitInvoer() {
   return $('nieuw-tekst').value.split(/\r?\n/).map(schoon).filter(Boolean);
 }
 
+// Een gelezen regel (zie invoer.js) wordt een actie. Wat de regel zelf zegt, gaat voor de keuzes onder het invoerveld.
+function nieuweRij(g, basis, bron) {
+  const label_id = g.label ? g.label.id : ($('nieuw-label').value || null);
+  const wanneer = g.wanneer || (S.nieuwVandaag && !LATER.has(g.status) ? vandaag() : null);
+  const status = g.status || (label_id || wanneer || g.deadline ? 'open' : 'inbox');
+  const rij = { ...basis, id: nieuwId(), tekst: g.tekst, notitie: null, label_id, wanneer, deadline: g.deadline, status, bron };
+  if (g.persoon) rij.persoon = g.persoon; // alleen meesturen als hij er is
+  return rij;
+}
+
+function waarHeen(r) {
+  if (S.label && (S.label === 'geen' ? r.label_id : r.label_id !== S.label)) {
+    const lab = S.labels.find((l) => l.id === r.label_id);
+    return `Toegevoegd onder ${lab ? lab.naam : 'Zonder label'}.`;
+  }
+  if (r.status === 'inbox') return 'Toegevoegd aan de Inbox.';
+  if (r.status === 'wacht') return `Toegevoegd aan Wacht${r.persoon ? ` (${r.persoon})` : ''}.`;
+  if (r.status === 'radar') return 'Toegevoegd aan Radar.';
+  return eerste(r) ? `Gepland voor ${dagNaam(eerste(r))}.` : 'Toegevoegd aan Alles.';
+}
+
 function voegToe(alsEen) {
   const ruw = $('nieuw-tekst').value.trim();
   const regels = regelsUitInvoer();
   if (!regels.length) return;
-  const label_id = $('nieuw-label').value || null;
-  const wanneer = S.nieuwVandaag ? vandaag() : null;
   const nu = new Date().toISOString();
-  const basis = { label_id, wanneer, deadline: null, klaar_op: null, bron_ref: null, aangemaakt: nu, bijgewerkt: nu };
+  const basis = { deadline: null, klaar_op: null, bron_ref: null, aangemaakt: nu, bijgewerkt: nu };
   let rijen;
   if (alsEen && regels.length > 1) {
-    rijen = [{ ...basis, id: nieuwId(), tekst: regels[0].slice(0, 140), notitie: ruw, status: 'inbox', bron: 'plak', wanneer: null }];
+    rijen = [{ ...basis, id: nieuwId(), tekst: regels[0].slice(0, 140), notitie: ruw, label_id: $('nieuw-label').value || null, wanneer: null, status: 'inbox', bron: 'plak' }];
   } else {
-    const status = label_id || wanneer ? 'open' : 'inbox';
-    rijen = regels.map((tekst) => ({ ...basis, id: nieuwId(), tekst, notitie: null, status, bron: regels.length > 1 ? 'plak' : 'handmatig' }));
+    const bron = regels.length > 1 ? 'plak' : 'handmatig';
+    rijen = regels.map((r) => nieuweRij(leesRegel(r, S.labels), basis, bron));
   }
   S.acties.push(...rijen);
   $('nieuw-tekst').value = '';
   invoerBijwerken();
-  const inbox = rijen.filter((r) => r.status === 'inbox').length;
-  if (inbox && S.view !== 'inbox' && S.view !== 'alles') meld(inbox === 1 ? 'Toegevoegd aan de Inbox.' : `${inbox} acties toegevoegd aan de Inbox.`);
+  // Zeg waar een actie heen ging als hij niet in de huidige weergave staat.
+  const zichtbaar = new Set(groepen().flatMap((g) => g.items.map((a) => a.id)));
+  const elders = rijen.filter((r) => !zichtbaar.has(r.id));
+  if (!elders.length) $('melding').hidden = true; // een oude melding hoort niet bij deze actie
+  else if (elders.length === 1) meld(waarHeen(elders[0]));
+  else if (elders.length > 1) {
+    meld(elders.every((r) => r.status === 'inbox') ? `${elders.length} acties toegevoegd aan de Inbox.` : `${elders.length} acties staan in een andere weergave.`);
+  }
   return bewaar(() => opslag.voegToe(rijen));
 }
 
@@ -192,7 +223,7 @@ function gefilterd() {
   else if (S.label) l = l.filter((a) => a.label_id === S.label);
   if (S.zoek) {
     const z = S.zoek.toLowerCase();
-    l = l.filter((a) => (a.tekst + ' ' + (a.notitie || '')).toLowerCase().includes(z));
+    l = l.filter((a) => [a.tekst, a.notitie, a.persoon].filter(Boolean).join(' ').toLowerCase().includes(z));
   }
   return l;
 }
@@ -213,6 +244,18 @@ function groepen() {
     ];
   }
   if (S.view === 'inbox') return [{ kop: null, items: open.filter((a) => a.status === 'inbox') }];
+  if (S.view === 'wacht') {
+    // Per persoon, op naam; wat op niemand in het bijzonder wacht onderaan.
+    const per = new Map();
+    for (const a of open.filter((x) => x.status === 'wacht').sort(opDatum)) {
+      const k = a.persoon || '';
+      if (!per.has(k)) per.set(k, []);
+      per.get(k).push(a);
+    }
+    return [...per].sort(([x], [y]) => (!x) - (!y) || x.localeCompare(y, 'nl'))
+      .map(([k, items]) => ({ kop: k || 'Zonder persoon', items }));
+  }
+  if (S.view === 'radar') return [{ kop: null, items: open.filter((a) => a.status === 'radar').sort(opDatum) }];
   if (S.view === 'week') {
     const grens = plusDagen(7);
     const per = new Map();
@@ -236,6 +279,8 @@ const LEEG = {
   vandaag: 'Niets voor vandaag. Zet een actie op vandaag met de knop achter de actie.',
   inbox: 'De Inbox is leeg.',
   week: 'Niets gepland voor de komende zeven dagen.',
+  wacht: 'Je wacht nergens op. Zet /wacht @naam achter een actie, of kies "Wacht op" bij het bewerken.',
+  radar: 'Niets op de radar. Zet /radar achter iets wat je in de gaten wilt houden.',
   alles: 'Nog geen acties.',
   klaar: 'Nog niets afgerond.',
 };
@@ -247,7 +292,12 @@ function rij(a) {
   const meta = [];
   if (lab) meta.push(h('span', { class: 'lab' }, h('i', { style: `background:${lab.kleur}` }), lab.naam));
   if (a.status === 'inbox') meta.push(h('span', { class: 'merk' }, 'inbox'));
-  if (!klaar && a.wanneer) meta.push(h('span', { class: a.wanneer < t ? 'laat' : '' }, dagNaam(a.wanneer)));
+  if (a.status === 'wacht') {
+    // In de weergave Wacht staat de persoon al in de kop.
+    if (S.view !== 'wacht') meta.push(h('span', { class: 'merk' }, a.persoon ? `wacht op ${a.persoon}` : 'wacht'));
+  } else if (a.persoon) meta.push(h('span', {}, '@' + a.persoon));
+  if (a.status === 'radar' && S.view !== 'radar') meta.push(h('span', { class: 'merk' }, 'radar'));
+  if (!klaar && a.wanneer) meta.push(h('span', { class: a.wanneer < t ? 'laat' : '' }, (a.status === 'wacht' ? 'navragen ' : '') + dagNaam(a.wanneer)));
   if (!klaar && a.deadline) meta.push(h('span', { class: a.deadline < t ? 'laat' : '' }, 'deadline ' + dagNaam(a.deadline)));
   if (klaar && a.klaar_op) meta.push(h('span', {}, 'klaar ' + dagNaam(iso(new Date(a.klaar_op)))));
   if (BRON[a.bron]) meta.push(h('span', {}, BRON[a.bron]));
@@ -316,10 +366,33 @@ function invoerBijwerken() {
   ta.style.height = 'auto';
   ta.style.height = Math.min(ta.scrollHeight, 180) + 'px';
   ta.style.overflowY = ta.scrollHeight > 180 ? 'auto' : 'hidden';
-  const n = regelsUitInvoer().length;
+  const regels = regelsUitInvoer();
+  const n = regels.length;
   $('nieuw-een').hidden = n < 2;
   $('nieuw-knop').textContent = n > 1 ? `${n} acties` : 'Toevoegen';
   $('nieuw-vandaag').setAttribute('aria-pressed', String(S.nieuwVandaag));
+  tekenUitleg(regels);
+}
+
+// Onder het invoerveld: wat de snelle invoer herkent, zodat je het ziet vóór je toevoegt.
+function tekenUitleg(regels) {
+  const uitleg = $('nieuw-uitleg');
+  if (!regels.length) {
+    if (document.activeElement === $('nieuw-tekst')) uitleg.replaceChildren(h('span', {}, HINT));
+    else uitleg.replaceChildren();
+    return;
+  }
+  if (regels.length > 1) { uitleg.replaceChildren(); return; }
+  const g = leesRegel(regels[0], S.labels);
+  const delen = [];
+  if (g.label) delen.push(h('span', { class: 'lab' }, h('i', { style: `background:${g.label.kleur}` }), g.label.naam));
+  if (g.status === 'wacht') delen.push(h('span', { class: 'merk' }, g.persoon ? `wacht op ${g.persoon}` : 'wacht'));
+  else if (g.persoon) delen.push(h('span', {}, '@' + g.persoon));
+  if (g.status === 'radar') delen.push(h('span', { class: 'merk' }, 'radar'));
+  if (g.wanneer) delen.push(h('span', {}, (g.status === 'wacht' ? 'navragen ' : '') + dagNaam(g.wanneer)));
+  if (g.deadline) delen.push(h('span', {}, 'deadline ' + dagNaam(g.deadline)));
+  for (const w of g.onbekend) delen.push(h('span', { class: 'laat' }, `${w}: onbekend label`));
+  uitleg.replaceChildren(...delen);
 }
 
 /* ---------- bewerken ---------- */
@@ -335,9 +408,20 @@ function openBewerk(id) {
   $('b-wanneer').value = a.wanneer || '';
   $('b-deadline').value = a.deadline || '';
   $('b-notitie').value = a.notitie || '';
+  $('b-persoon').value = a.persoon || '';
+  const namen = [...new Set(S.acties.map((x) => x.persoon).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'nl'));
+  $('personen').replaceChildren(...namen.map((naam) => h('option', { value: naam })));
+  $('b-soort-veld').hidden = a.status === 'klaar';
+  zetSoort(LATER.has(a.status) ? a.status : 'actie');
   const bron = BRON[a.bron] ? `Bron: ${BRON[a.bron]}${a.bron_ref ? ' (' + a.bron_ref + ')' : ''}. ` : '';
   $('b-bron').textContent = `${bron}Aangemaakt ${dagNaam(iso(new Date(a.aangemaakt)))}.`;
   $('bewerk').showModal();
+}
+
+function zetSoort(soort) {
+  S.bewerkSoort = soort;
+  document.querySelectorAll('#b-soort button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.soort === soort)));
+  $('b-wanneer-label').textContent = soort === 'wacht' ? 'Wanneer navragen' : 'Wanneer doe ik het';
 }
 
 function bewerkOpslaan() {
@@ -351,7 +435,13 @@ function bewerkOpslaan() {
     deadline: $('b-deadline').value || null,
     notitie: $('b-notitie').value.trim() || null,
   };
-  if (a.status === 'inbox' && (stuk.label_id || stuk.wanneer || stuk.deadline)) stuk.status = 'open';
+  const persoon = $('b-persoon').value.trim() || null;
+  if (persoon !== (a.persoon || null)) stuk.persoon = persoon;
+  if (a.status !== 'klaar') {
+    if (LATER.has(S.bewerkSoort)) stuk.status = S.bewerkSoort;
+    else if (LATER.has(a.status)) stuk.status = 'open';
+    else if (a.status === 'inbox' && (stuk.label_id || stuk.wanneer || stuk.deadline)) stuk.status = 'open';
+  }
   $('bewerk').close();
   wijzigActie(a.id, stuk);
 }
@@ -412,6 +502,8 @@ function koppel() {
   $('nieuw').addEventListener('submit', (e) => { e.preventDefault(); voegToe(false); });
   $('nieuw-een').addEventListener('click', () => voegToe(true));
   $('nieuw-tekst').addEventListener('input', invoerBijwerken);
+  $('nieuw-tekst').addEventListener('focus', invoerBijwerken);
+  $('nieuw-tekst').addEventListener('blur', invoerBijwerken);
   $('nieuw-tekst').addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.isComposing) return;
     const muis = matchMedia('(pointer: fine)').matches;
@@ -430,7 +522,8 @@ function koppel() {
   $('bewerk-form').addEventListener('submit', (e) => { e.preventDefault(); bewerkOpslaan(); });
   $('b-annuleer').addEventListener('click', () => $('bewerk').close());
   $('b-weg').addEventListener('click', bewerkVerwijderen);
-  document.querySelectorAll('#bewerk .snel button').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('#b-soort button').forEach((b) => b.addEventListener('click', () => zetSoort(b.dataset.soort)));
+  document.querySelectorAll('#bewerk .snel button[data-dag]').forEach((b) => b.addEventListener('click', () => {
     const d = b.dataset.dag;
     $('b-wanneer').value = d === '' ? '' : d === 'ma' ? volgendeMaandag() : plusDagen(Number(d));
   }));
